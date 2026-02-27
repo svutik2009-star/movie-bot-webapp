@@ -1,1 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Каталог фильмов</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: var(--tg-theme-bg-color, #ffffff);
+      color: var(--tg-theme-text-color, #111111);
+      padding: 16px;
+    }
+    h1 { font-size: 20px; margin-bottom: 10px; }
+    .hint { font-size: 13px; opacity: .7; margin-bottom: 16px; }
+    .movie-card {
+      background: var(--tg-theme-secondary-bg-color, #f3f3f3);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .movie-title { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
+    .genre { font-size: 12px; color: var(--tg-theme-hint-color, #777); margin-bottom: 10px; }
+    .stars { display: flex; gap: 8px; }
+    .star { font-size: 28px; cursor: pointer; opacity: .3; user-select: none; }
+    .star.active { opacity: 1; }
+    .submit-btn {
+      width: 100%;
+      padding: 14px;
+      background: var(--tg-theme-button-color, #2ea6ff);
+      color: var(--tg-theme-button-text-color, #ffffff);
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    .debug {
+      margin-top: 14px;
+      font-size: 12px;
+      opacity: .7;
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(0,0,0,.04);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎬 Оцени фильмы</h1>
+  <div class="hint">Поставь оценку фильмам которые смотрел — мы подберём похожие</div>
+
+  <div id="movies-list"></div>
+  <button class="submit-btn" id="submit-btn">✅ Сохранить оценки</button>
+  <div class="debug" id="debug">Загрузка…</div>
+
+  <script>
+    const debugEl = document.getElementById('debug');
+    function logDebug(msg) { debugEl.textContent = String(msg); }
+
+    const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+    if (!tg) {
+      logDebug('⚠️ Открой через Telegram Mini App.');
+    } else {
+      try {
+        tg.ready();
+        tg.expand();
+        logDebug('✅ Telegram WebApp подключен. v' + (tg.version || '?'));
+      } catch(e) { logDebug('❌ Ошибка: ' + e); }
+    }
+
+    const movies = [
+      { id:1,  title:'Начало',             genre:'Фантастика' },
+      { id:2,  title:'Интерстеллар',       genre:'Фантастика' },
+      { id:3,  title:'Побег из Шоушенка',  genre:'Драма'      },
+      { id:4,  title:'Крёстный отец',      genre:'Криминал'   },
+      { id:5,  title:'Тёмный рыцарь',      genre:'Боевик'     },
+      { id:6,  title:'Список Шиндлера',    genre:'Драма'      },
+      { id:7,  title:'Властелин колец',    genre:'Фэнтези'    },
+      { id:8,  title:'Форрест Гамп',       genre:'Драма'      },
+      { id:9,  title:'Матрица',            genre:'Фантастика' },
+      { id:10, title:'Бойцовский клуб',    genre:'Триллер'    },
+    ];
+
+    const userRatings = {};
+    const container = document.getElementById('movies-list');
+
+    movies.forEach(movie => {
+      const card = document.createElement('div');
+      card.className = 'movie-card';
+      card.innerHTML = `
+        <div class="movie-title">${movie.title}</div>
+        <div class="genre">${movie.genre}</div>
+        <div class="stars">
+          <span class="star" data-id="${movie.id}" data-val="1">★</span>
+          <span class="star" data-id="${movie.id}" data-val="2">★</span>
+          <span class="star" data-id="${movie.id}" data-val="3">★</span>
+          <span class="star" data-id="${movie.id}" data-val="4">★</span>
+          <span class="star" data-id="${movie.id}" data-val="5">★</span>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (e.target.classList.contains('star')) {
+        const mid = e.target.dataset.id;
+        const val = parseInt(e.target.dataset.val, 10);
+        userRatings[mid] = val;
+        document.querySelectorAll(`[data-id="${mid}"]`).forEach(s => {
+          s.classList.toggle('active', parseInt(s.dataset.val, 10) <= val);
+        });
+      }
+    });
+
+    document.getElementById('submit-btn').addEventListener('click', () => {
+      const ratings = Object.entries(userRatings).map(([id, r]) => ({
+        movie_id: parseInt(id, 10), rating: r
+      }));
+
+      if (ratings.length === 0) {
+        tg ? tg.showAlert('Оцени хотя бы один фильм! ⭐') : alert('Оцени хотя бы один фильм! ⭐');
+        return;
+      }
+
+      const payload = JSON.stringify({ ratings });
+
+      if (tg && tg.sendData) {
+        try {
+          tg.sendData(payload);
+          logDebug('✅ Отправлено: ' + payload);
+        } catch(e) {
+          logDebug('❌ sendData упал: ' + e);
+        }
+      } else {
+        logDebug('⚠️ Не Telegram-режим. Payload: ' + payload);
+      }
+    });
+
+    window.addEventListener('error', (e) => { logDebug('❌ JS error: ' + e.message); });
+    window.addEventListener('unhandledrejection', (e) => { logDebug('❌ Promise: ' + e.reason); });
+  </script>
+</body>
+</html>
   
+
